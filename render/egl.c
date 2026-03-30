@@ -204,10 +204,16 @@ static struct wlr_egl *egl_create(void) {
 
 	wlr_log(WLR_INFO, "Supported EGL client extensions: %s", client_exts_str);
 
+#ifdef __ANDROID__
+	/* Android EGL 1.5 provides platform functions natively,
+	 * not via EGL_EXT_platform_base extension. */
+	wlr_log(WLR_INFO, "Android: skipping EGL_EXT_platform_base check");
+#else
 	if (!check_egl_ext(client_exts_str, "EGL_EXT_platform_base")) {
 		wlr_log(WLR_ERROR, "EGL_EXT_platform_base not supported");
 		return NULL;
 	}
+#endif
 
 	struct wlr_egl *egl = calloc(1, sizeof(*egl));
 	if (egl == NULL) {
