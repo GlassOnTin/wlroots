@@ -8,6 +8,58 @@
 #include <wlr/config.h>
 #include "util/shm.h"
 
+#ifdef __ANDROID__
+#include <linux/memfd.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <sys/syscall.h>
+
+static int memfd_create_compat(const char *name, unsigned int flags) {
+	return syscall(SYS_memfd_create, name, flags);
+}
+
+int allocate_shm_file(size_t size) {
+	int fd = memfd_create_compat("wlroots", MFD_CLOEXEC | MFD_ALLOW_SEALING);
+	if (fd < 0) {
+		// Fallback: temp file in $TMPDIR or /tmp
+		const char *tmpdir = getenv("TMPDIR");
+		if (!tmpdir) tmpdir = getenv("WLR_SHM_DIR");
+		if (!tmpdir) tmpdir = "/tmp";
+		char path[256];
+		snprintf(path, sizeof(path), "%s/wlroots-XXXXXX", tmpdir);
+		fd = mkstemp(path);
+		if (fd < 0) return -1;
+		unlink(path);
+	}
+
+	int ret;
+	do {
+		ret = ftruncate(fd, size);
+	} while (ret < 0 && errno == EINTR);
+	if (ret < 0) {
+		close(fd);
+		return -1;
+	}
+	return fd;
+}
+
+bool allocate_shm_file_pair(size_t size, int *rw_fd_ptr, int *ro_fd_ptr) {
+	int fd = allocate_shm_file(size);
+	if (fd < 0) return false;
+
+	int ro_fd = dup(fd);
+	if (ro_fd < 0) {
+		close(fd);
+		return false;
+	}
+
+	*rw_fd_ptr = fd;
+	*ro_fd_ptr = ro_fd;
+	return true;
+}
+
+#else /* !__ANDROID__ */
+
 #define RANDNAME_PATTERN "/wlroots-XXXXXX"
 
 static void randname(char *buf) {
@@ -95,3 +147,5 @@ bool allocate_shm_file_pair(size_t size, int *rw_fd_ptr, int *ro_fd_ptr) {
 	*ro_fd_ptr = ro_fd;
 	return true;
 }
+
+#endif /* __ANDROID__ */
