@@ -15,11 +15,43 @@
 #include <wlr/util/log.h>
 #include "sockets.h"
 
-static const char lock_fmt[] = "/tmp/.X%d-lock";
-static const char socket_dir[] = "/tmp/.X11-unix";
-static const char socket_fmt[] = "/tmp/.X11-unix/X%d";
+#ifdef __ANDROID__
+/* Android has no /tmp — use TMPDIR set by the JNI bridge */
+static const char *get_tmpdir(void) {
+	const char *t = getenv("TMPDIR");
+	return t ? t : "/tmp";
+}
+#define TMPBASE get_tmpdir()
+#else
+#define TMPBASE "/tmp"
+#endif
+
+static char lock_buf[256], socket_dir_buf[256], socket_buf[256];
+
+static const char *get_lock_fmt(void) {
+	snprintf(lock_buf, sizeof(lock_buf), "%s/.X%%d-lock", TMPBASE);
+	return lock_buf;
+}
+static const char *get_socket_dir(void) {
+	snprintf(socket_dir_buf, sizeof(socket_dir_buf), "%s/.X11-unix", TMPBASE);
+	return socket_dir_buf;
+}
+static const char *get_socket_fmt(void) {
+	snprintf(socket_buf, sizeof(socket_buf), "%s/.X11-unix/X%%d", TMPBASE);
+	return socket_buf;
+}
+
+/* Compatibility macros so the rest of the file compiles unchanged */
+#define lock_fmt get_lock_fmt()
+#define socket_dir get_socket_dir()
+#define socket_fmt get_socket_fmt()
 #ifndef __linux__
-static const char socket_fmt2[] = "/tmp/.X11-unix/X%d_";
+static char socket_buf2[256];
+static const char *get_socket_fmt2(void) {
+	snprintf(socket_buf2, sizeof(socket_buf2), "%s/.X11-unix/X%%d_", TMPBASE);
+	return socket_buf2;
+}
+#define socket_fmt2 get_socket_fmt2()
 #endif
 
 bool set_cloexec(int fd, bool cloexec) {
